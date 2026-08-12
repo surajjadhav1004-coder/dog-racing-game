@@ -3,184 +3,230 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cyber Dog Racing Simulator</title>
+    <title>Car Racing Game</title>
     <style>
-        body {
+        * {
             margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
             background: #111;
-            color: #fff;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             display: flex;
-            flex-direction: column;
-            align-items: center;
             justify-content: center;
-            min-height: 100vh;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            color: white;
         }
-        h1 {
-            margin-bottom: 5px;
-            color: #ffcc00;
+        .game-container {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            background: #333;
+            overflow: hidden;
+            border: 4px solid #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
         }
-        p {
-            color: #aaa;
-            margin-top: 0;
+        .road {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: #222;
         }
-        #game-container {
-            border: 4px solid #333;
+        .line {
+            position: absolute;
+            width: 10px;
+            height: 100px;
+            background: #fff;
+            left: 50%;
+            transform: translateX(-50%);
+            animation: moveRoad 0.8s linear infinite;
+        }
+        @keyframes moveRoad {
+            0% { top: -100px; }
+            100% { top: 600px; }
+        }
+        .car, .obstacle {
+            position: absolute;
+            width: 50px;
+            height: 90px;
             border-radius: 8px;
-            background: #225522;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            background-size: cover;
         }
-        .btn-container {
-            margin-top: 15px;
+        .car {
+            background-color: #ff3333;
+            bottom: 20px;
+            left: 175px;
+            box-shadow: 0 0 10px #ff0000;
         }
-        button {
-            background-color: #ffcc00;
-            color: #111;
-            border: none;
-            padding: 12px 24px;
-            font-size: 16px;
+        .obstacle {
+            background-color: #3385ff;
+            top: -100px;
+            box-shadow: 0 0 10px #0055ff;
+        }
+        .score {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            font-size: 20px;
             font-weight: bold;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: background 0.2s;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 5px 12px;
+            border-radius: 5px;
         }
-        button:hover {
-            background-color: #ff9900;
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            display: none;
+            z-index: 20;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 30px;
+            border-radius: 10px;
+            width: 80%;
+        }
+        .game-over h2 {
+            font-size: 28px;
+            margin-bottom: 15px;
+            color: #ff3333;
+        }
+        .game-over button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .game-over button:hover {
+            background: #218838;
         }
     </style>
 </head>
 <body>
 
-    <h1>🐶 Cyber Greyhound Race</h1>
-    <p>Watch the digital hounds dash to the finish line!</p>
+    <div class="game-container">
+        <div class="score">Score: <span id="scoreVal">0</span></div>
+        <div class="road">
+            <!-- Road lines -->
+            <div class="line" style="top: 0px;"></div>
+            <div class="line" style="top: 150px;"></div>
+            <div class="line" style="top: 300px;"></div>
+            <div class="line" style="top: 450px;"></div>
+        </div>
+        <div class="car" id="playerCar"></div>
+        <div class="obstacle" id="obstacleCar"></div>
 
-    <div id="game-container">
-        <canvas id="raceCanvas" width="800" height="400"></canvas>
-    </div>
-
-    <div class="btn-container">
-        <button id="startBtn" onclick="startRace()">Start Race</button>
+        <div class="game-over" id="gameOverScreen">
+            <h2>Game Over!</h2>
+            <p>Your Score: <span id="finalScore">0</span></p><br>
+            <button onclick="restartGame()">Play Again</button>
+        </div>
     </div>
 
     <script>
-        const canvas = document.getElementById('raceCanvas');
-        const ctx = canvas.getContext('2d');
+        const playerCar = document.getElementById('playerCar');
+        const obstacleCar = document.getElementById('obstacleCar');
+        const gameContainer = document.querySelector('.game-container');
+        const scoreVal = document.getElementById('scoreVal');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScore = document.getElementById('finalScore');
 
-        let racing = false;
-        let dogs = [
-            { name: "Bolt", x: 50, y: 70, speed: 0, color: "#ff3333" },
-            { name: "Shadow", x: 50, y: 150, speed: 0, color: "#3333ff" },
-            { name: "Flash", x: 50, y: 230, speed: 0, color: "#33ff33" },
-            { name: "Storm", x: 50, y: 310, speed: 0, color: "#ffff33" }
-        ];
-        let winner = "";
+        let score = 0;
+        let isGameOver = false;
+        let carX = 175;
+        let obstacleY = -100;
+        let obstacleX = getRandomX();
+        let obstacleSpeed = 5;
 
-        function drawTrack() {
-            // Grass background
-            ctx.fillStyle = "#1e4d2b";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // Lanes
-            ctx.strokeStyle = "#ffffff44";
-            ctx.lineWidth = 2;
-            for (let i = 80; i < canvas.height; i += 80) {
-                ctx.beginPath();
-                ctx.setLineDash([10, 10]);
-                ctx.moveTo(0, i);
-                ctx.lineTo(canvas.width, i);
-                ctx.stroke();
-            }
-            ctx.setLineDash([]);
-
-            // Finish Line
-            ctx.fillStyle = "#ffffff";
-            for (let y = 0; y < canvas.height; y += 20) {
-                ctx.fillStyle = (y / 20) % 2 === 0 ? "#ffffff" : "#000000";
-                ctx.fillRect(720, y, 15, 20);
-            }
+        function getRandomX() {
+            let positions = [50, 125, 200, 275];
+            return positions[Math.floor(Math.random() * positions.length)];
         }
 
-        function drawDogs() {
-            dogs.forEach(dog => {
-                // Dog body
-                ctx.fillStyle = dog.color;
-                ctx.beginPath();
-                ctx.ellipse(dog.x, dog.y, 30, 12, 0, 0, Math.PI * 2);
-                ctx.fill();
+        // Keyboard controls
+        window.addEventListener('keydown', (e) => {
+            if (isGameOver) return;
+            if (e.key === 'ArrowLeft' && carX > 40) {
+                carX -= 75;
+            } else if (e.key === 'ArrowRight' && carX < 310) {
+                carX += 75;
+            }
+            playerCar.style.left = carX + 'px';
+        });
 
-                // Head
-                ctx.beginPath();
-                ctx.arc(dog.x + 25, dog.y - 5, 10, 0, Math.PI * 2);
-                ctx.fill();
+        // Touch controls for Mobile/Mouse support
+        gameContainer.addEventListener('click', (e) => {
+            if (isGameOver) return;
+            let rect = gameContainer.getBoundingClientRect();
+            let clickX = e.clientX - rect.left;
+            if (clickX < 200 && carX > 40) {
+                carX -= 75;
+            } else if (clickX >= 200 && carX < 310) {
+                carX += 75;
+            }
+            playerCar.style.left = carX + 'px';
+        });
 
-                // Name tag
-                ctx.fillStyle = "#fff";
-                ctx.font = "12px sans-serif";
-                ctx.fillText(dog.name, dog.x - 10, dog.y - 18);
-            });
-        }
+        function updateGame() {
+            if (isGameOver) return;
 
-        function update() {
-            if (!racing) return;
-
-            let raceFinished = false;
-
-            dogs.forEach(dog => {
-                // Random acceleration for realistic variation
-                dog.speed += (Math.random() - 0.45) * 0.4;
-                dog.speed = Math.max(2, Math.min(6.5, dog.speed));
-                dog.x += dog.speed;
-
-                if (dog.x >= 720 && !winner) {
-                    winner = dog.name;
-                    racing = false;
-                    raceFinished = true;
+            // Move obstacle down
+            obstacleY += obstacleSpeed;
+            if (obstacleY > 600) {
+                obstacleY = -100;
+                obstacleX = getRandomX();
+                score += 10;
+                scoreVal.innerText = score;
+                
+                // Increase speed gradually
+                if (score % 50 === 0) {
+                    obstacleSpeed += 1;
                 }
-            });
-
-            draw();
-
-            if (racing) {
-                requestAnimationFrame(update);
-            } else if (winner) {
-                drawWinnerBanner();
             }
+            obstacleCar.style.top = obstacleY + 'px';
+            obstacleCar.style.left = obstacleX + 'px';
+
+            // Collision Detection
+            let playerRect = playerCar.getBoundingClientRect();
+            let obstacleRect = obstacleCar.getBoundingClientRect();
+
+            if (
+                playerRect.left < obstacleRect.right &&
+                playerRect.right > obstacleRect.left &&
+                playerRect.top < obstacleRect.bottom &&
+                playerRect.bottom > obstacleRect.top
+            ) {
+                isGameOver = true;
+                finalScore.innerText = score;
+                gameOverScreen.style.display = 'block';
+            }
+
+            requestAnimationFrame(updateGame);
         }
 
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            drawTrack();
-            drawDogs();
+        function restartGame() {
+            score = 0;
+            scoreVal.innerText = score;
+            obstacleY = -100;
+            obstacleSpeed = 5;
+            carX = 175;
+            playerCar.style.left = carX + 'px';
+            isGameOver = false;
+            gameOverScreen.style.display = 'none';
+            updateGame();
         }
 
-        function drawWinnerBanner() {
-            ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            ctx.fillStyle = "#ffcc00";
-            ctx.font = "bold 36px sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(`🏆 Winner: ${winner}! 🏆`, canvas.width / 2, canvas.height / 2);
-
-            document.getElementById('startBtn').innerText = "Race Again";
-            document.getElementById('startBtn').disabled = false;
-        }
-
-        function startRace() {
-            // Reset positions
-            dogs.forEach(dog => {
-                dog.x = 50;
-                dog.speed = Math.random() * 2 + 3;
-            });
-            winner = "";
-            racing = true;
-            document.getElementById('startBtn').disabled = true;
-            document.getElementById('startBtn').innerText = "Racing...";
-            update();
-        }
-
-        // Initial render
-        draw();
+        // Start Game
+        updateGame();
     </script>
 </body>
 </html>
